@@ -45,7 +45,11 @@ const KINDS: { value: Kind; label: string }[] = [
   { value: "genel", label: "Genel" },
 ];
 
-const EXAMPLE = `Bugün proje ekibi toplandı. Katılan: Ahmet (ürün), Ayşe (geliştirici), Mehmet (tasarım), Fatma (QA).
+const EXAMPLES: Array<{ label: string; title: string; notes: string }> = [
+  {
+    label: "Proje ekibi",
+    title: "Q4 Lansman Durumu",
+    notes: `Bugün proje ekibi toplandı. Katılan: Ahmet (ürün), Ayşe (geliştirici), Mehmet (tasarım), Fatma (QA).
 
 Konular:
 - Q4 lansman tarihi: Ayşe geliştirme bitişinin 2 hafta gecikebileceğini söyledi. Ahmet pazarlama ekibiyle görüşerek tarihi kaydıracağını belirtti.
@@ -58,7 +62,46 @@ Karar: Haftalık stand-up Pazartesi 10:00'da yapılacak.
 
 Açık sorular: Yeni CDN kim araştıracak? Mobil versiyon kapsamı belirsiz.
 
-Gelecek toplantı: 15 Kasım Çarşamba 14:00.`;
+Gelecek toplantı: 15 Kasım Çarşamba 14:00.`,
+  },
+  {
+    label: "Veli · okul",
+    title: "6-A Veli Toplantısı",
+    notes: `6-A sınıfı veli toplantısı yapıldı. Katılan: Sınıf öğretmeni Ali Bey, veliler Ayşe Hanım, Mehmet Bey, Fatma Hanım, rehber öğretmen Hatice Hanım.
+
+Konular:
+- Birinci dönem akademik durum: Sınıf ortalaması 72. Matematik en zayıf alan (ortalama 58).
+- Davranış: Teneffüslerde koşuşturma artmış, 2 küçük yaralanma olmuş. Beden eğitimi öğretmeniyle koordinasyon konuşuldu.
+- Yarıyıl projesi: Fen bilimleri projesi grup çalışması; velilerden evde destek beklendiği belirtildi.
+- Devamsızlık: 3 öğrencinin 10+ gün devamsızlığı var. Rehberlik birebir görüşecek.
+
+Karar: Matematik ek kurs Salı ve Perşembe 15:30'da başlayacak.
+Karar: Yarıyıl projesi teslim tarihi 20 Ocak.
+
+Açık sorular: Ek kurs ücretli mi olacak? Veli WhatsApp grubu düzenli hale getirilmeli mi?
+
+Gelecek toplantı: Dönem ortası, 15 Şubat.`,
+  },
+  {
+    label: "Eğitim · atölye",
+    title: "Python Atölye Planlama",
+    notes: `Ahlas Eğitim Atölyeleri Python kurs planlama. Katılan: Nejdet (eğitmen), Ayşe (koordinatör), Mehmet (asistan).
+
+Konular:
+- Pilot grup 8 öğrenci: Bir ay sonunda "Değişkenler ve döngüler" seviyesinde olmaları hedef.
+- Materyal: Hazırlanan 5 slayt setinin son hali 2 güne hazır olacak (Nejdet).
+- Değerlendirme: Her hafta sonu 10 dakikalık mini quiz + geri bildirim formu.
+- Teknik: Pyodide tarayıcıda çalışıyor, Python kurulumuna gerek yok. Ayşe velilere bunu açıkça iletecek.
+- Fiyat: İlk 2 ders ücretsiz, sonrası 450 TL/ay. Erken kayıt indirimi tartışıldı ama henüz karar yok.
+
+Karar: Pilot grup kayıtları 25 Kasım'a kadar açık.
+Karar: Her hafta Çarşamba 18:00 koordinasyon toplantısı.
+
+Açık sorular: Erken kayıt indirimi oranı ne olacak? YouTube'a kayıt alınacak mı?
+
+Gelecek toplantı: Pilot gün -1, 26 Kasım.`,
+  },
+];
 
 const BTN_PRIMARY =
   "inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-navy px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-navy/90 hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-sky focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-brand-sky dark:text-white";
@@ -272,14 +315,20 @@ export function ToplantiTutanagiApp() {
                   </>
                 )}
               </button>
-              <button
-                type="button"
-                onClick={() => setRawNotes(EXAMPLE)}
-                disabled={loading}
-                className={BTN_OUTLINE}
-              >
-                Örnek doldur
-              </button>
+              {EXAMPLES.map((ex) => (
+                <button
+                  key={ex.label}
+                  type="button"
+                  onClick={() => {
+                    setRawNotes(ex.notes);
+                    setMeetingTitle(ex.title);
+                  }}
+                  disabled={loading}
+                  className={BTN_OUTLINE}
+                >
+                  {ex.label}
+                </button>
+              ))}
             </div>
 
             <p className={cn("text-[11px]", MUTED_TEXT)}>
