@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AudioCapture } from "@/components/audio-capture";
+import { downloadBlob } from "@/lib/audio";
 
 type Kind = "resmi" | "proje" | "ekip" | "egitim" | "veli-okul" | "genel";
 type Priority = "dusuk" | "orta" | "yuksek";
@@ -103,6 +104,8 @@ Gelecek toplantı: Pilot gün -1, 26 Kasım.`,
   },
 ];
 
+const MAX_NOTES = 15000;
+
 const BTN_PRIMARY =
   "inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-navy px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-navy/90 hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-sky focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-brand-sky dark:text-white";
 
@@ -136,6 +139,8 @@ export function ToplantiTutanagiApp() {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Minutes | null>(null);
+  const [audioBusy, setAudioBusy] = useState(false);
+  const tooLong = rawNotes.length > MAX_NOTES;
 
   async function run() {
     if (meetingTitle.trim().length < 2) {
@@ -161,11 +166,11 @@ export function ToplantiTutanagiApp() {
           rawNotes,
         }),
       });
-      const data = await r.json();
-      if (!r.ok) setError(data.error ?? "Bilinmeyen hata.");
+      const data = await r.json().catch(() => null);
+      if (!r.ok || !data) setError(data?.error ?? "Tutanak üretilemedi. Lütfen tekrar dene.");
       else setResult(data as Minutes);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Ağ hatası.");
+    } catch {
+      setError("Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.");
     } finally {
       setLoading(false);
     }
@@ -186,21 +191,14 @@ export function ToplantiTutanagiApp() {
         return;
       }
       const blob = await r.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
       const slug = result.title
         .replace(/[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ _-]/g, "")
         .replace(/\s+/g, "-")
-        .toLowerCase()
+        .toLocaleLowerCase("tr")
         .slice(0, 40) || "tutanak";
-      a.download = `${slug}.docx`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "İndirme hatası.");
+      downloadBlob(blob, `${slug}.docx`);
+    } catch {
+      setError("Word belgesi indirilemedi. İnternet bağlantını kontrol et.");
     } finally {
       setExporting(false);
     }
@@ -209,7 +207,7 @@ export function ToplantiTutanagiApp() {
   return (
     <div className="grid gap-6 lg:grid-cols-5">
       {/* Input column */}
-      <div className="space-y-4 lg:col-span-2">
+      <div className="min-w-0 space-y-4 lg:col-span-2 print:hidden">
         <div className={CARD}>
           <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -284,6 +282,7 @@ export function ToplantiTutanagiApp() {
               </label>
               <AudioCapture
                 disabled={loading}
+                onBusyChange={setAudioBusy}
                 onTranscript={(text) =>
                   setRawNotes((prev) => (prev ? `${prev}\n\n${text}` : text))
                 }
@@ -292,15 +291,31 @@ export function ToplantiTutanagiApp() {
                 value={rawNotes}
                 onChange={(e) => setRawNotes(e.target.value)}
                 placeholder="Toplantı sırasında aldığın notları, yapıştır ya da yukarıdan ses kaydı/dosya yükleyerek otomatik yazdır."
+                aria-label="Serbest notlar / transcript"
                 className="block h-56 w-full resize-y rounded-lg border border-slate-300 bg-white p-3 text-xs leading-relaxed dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
+              <p
+                className={cn(
+                  "text-right text-[11px]",
+                  tooLong ? "font-semibold text-rose-600 dark:text-rose-400" : MUTED_TEXT,
+                )}
+              >
+                {tooLong ? "Metin çok uzun, kısaltmalısın: " : ""}
+                {rawNotes.length.toLocaleString("tr-TR")} / {MAX_NOTES.toLocaleString("tr-TR")}
+              </p>
             </div>
 
             <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"
                 onClick={run}
-                disabled={loading || meetingTitle.length < 2 || rawNotes.length < 50}
+                disabled={
+                  loading ||
+                  audioBusy ||
+                  tooLong ||
+                  meetingTitle.trim().length < 2 ||
+                  rawNotes.trim().length < 50
+                }
                 className={BTN_PRIMARY}
               >
                 {loading ? (
@@ -340,7 +355,7 @@ export function ToplantiTutanagiApp() {
       </div>
 
       {/* Output column */}
-      <div className="space-y-4 lg:col-span-3">
+      <div className="min-w-0 space-y-4 lg:col-span-3 print:col-span-5">
         {error ? (
           <div
             role="alert"
@@ -393,7 +408,7 @@ export function ToplantiTutanagiApp() {
               <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
                 {result.title}
               </h2>
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-4 flex flex-wrap gap-2 print:hidden">
                 <button
                   type="button"
                   onClick={downloadDocx}

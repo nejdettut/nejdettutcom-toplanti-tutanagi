@@ -18,6 +18,10 @@ const ALLOWED_TYPES = new Set([
   "audio/x-wav",
   "audio/flac",
   "audio/aac",
+  // Some browsers label audio-only .webm / .mp4 files as video.
+  "video/webm",
+  "video/mp4",
+  "application/octet-stream",
 ]);
 
 function json(body: unknown, status = 200): Response {
@@ -31,11 +35,11 @@ export async function POST(req: Request) {
   const limited = await rateLimit({
     action: "transkripsiyon",
     windowMs: 60 * 60 * 1000,
-    max: 10,
+    max: 60, // long recordings arrive as several parts
   });
   if (!limited.ok) {
     return json(
-      { error: "Saatte en fazla 10 ses dosyası yazıya dökebilirsin. Lütfen biraz sonra tekrar dene." },
+      { error: "Saatlik ses yazıya dökme sınırına ulaştın. Lütfen biraz sonra tekrar dene." },
       429,
     );
   }
@@ -62,7 +66,9 @@ export async function POST(req: Request) {
   if (file.size > MAX_AUDIO_BYTES) {
     return json({ error: "Ses dosyası 25 MB'tan büyük olamaz." }, 413);
   }
-  if (file.type && !ALLOWED_TYPES.has(file.type.toLowerCase())) {
+  // Recorder blobs carry parameters, e.g. "audio/webm;codecs=opus".
+  const mimeType = file.type.split(";")[0].trim().toLowerCase();
+  if (mimeType && !ALLOWED_TYPES.has(mimeType)) {
     return json(
       { error: `Desteklenmeyen ses türü: ${file.type}. mp3, wav, m4a, webm, ogg veya flac kullan.` },
       415,
@@ -86,6 +92,17 @@ export async function POST(req: Request) {
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       console.error("[transcribe] groq upstream failed:", res.status, text.slice(0, 400));
+      if (res.status === 429) {
+        const retryAfter = Math.ceil(Number(res.headers.get("retry-after")) || 20);
+        return json(
+          {
+            error: "Ses servisi şu anda yoğun. Biraz bekleyip tekrar dene.",
+            // Only ask the client to retry automatically for short waits.
+            retryAfter: retryAfter <= 60 ? retryAfter : undefined,
+          },
+          429,
+        );
+      }
       return json(
         {
           error: "Ses yazıya çevrilemedi. Dosyayı kontrol edip tekrar dene.",
